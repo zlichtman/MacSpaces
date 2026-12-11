@@ -101,5 +101,15 @@
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>MacSpaces recognises speech on this Mac for dictation and voice-following teleprompter; it never sends audio to a server.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/zlichtman/MacSpaces/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>pZBzE9oqTKqoJLqNZBuuZRJXjyN1yDy4tNKSiNeiwTg=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>

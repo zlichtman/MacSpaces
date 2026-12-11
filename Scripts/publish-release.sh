@@ -66,14 +66,60 @@ architectures=$(lipo -archs "$app/Contents/MacOS/MacSpaces")
 [[ "$architectures" == *arm64* && "$architectures" == *x86_64* ]]
 hdiutil detach "$staging/mount" >/dev/null
 
+# Sparkle's appcast, beside the installer on the Latest release (SUFeedURL reads
+# releases/latest/download/appcast.xml). generate_appcast and sign_update come with the Sparkle
+# package, under SourcePackages/artifacts once it's resolved; they sign with the EdDSA key in this
+# Mac's Keychain, whose public half is SUPublicEDKey. Copies from before Sparkle never read it:
+# they take MacSpaces.dmg and the build marker, so the first Sparkle release reaches them that way.
+sparkle_bin=${MACSPACES_SPARKLE_BIN:-}
+if [[ -z "$sparkle_bin" ]]; then
+  generate=$(find "$HOME/Library/Caches/MacSpaces-release/SourcePackages/artifacts" "$HOME/Library/Caches/MacSpaces-preflight" \
+    -path '*/Sparkle/bin/generate_appcast' -type f 2>/dev/null | head -1)
+  [[ -n "$generate" ]] || { echo "Sparkle's generate_appcast wasn't found: resolve the packages (make release) first." >&2; exit 1; }
+  sparkle_bin=$(dirname "$generate")
+fi
+mkdir "$staging/appcast"
+cp -p Releases/MacSpaces.dmg "$staging/appcast/MacSpaces.dmg"
+python3 - "$staging/appcast/MacSpaces.html" <<'NOTES'
+import html, sys
+from pathlib import Path
+paragraphs = [p.strip() for p in Path('RELEASE_NOTES.md').read_text().split('\n\n') if p.strip()]
+Path(sys.argv[1]).write_text(''.join(f'<p>{html.escape(p)}</p>\n' for p in paragraphs))
+NOTES
+"$sparkle_bin/generate_appcast" \
+  --download-url-prefix "https://github.com/$repo/releases/download/$tag/" \
+  --embed-release-notes \
+  --full-release-notes-url "https://github.com/$repo/releases/tag/$tag" \
+  --maximum-deltas 0 \
+  "$staging/appcast"
+python3 - "$staging/appcast/appcast.xml" "$repo" "$tag" "$version" "$build" > "$staging/edsignature" <<'APPCAST'
+import sys, xml.etree.ElementTree as ET
+path, repo, tag, version, build = sys.argv[1:]
+spk = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+items = ET.parse(path).getroot().findall('./channel/item')
+assert len(items) == 1, f'appcast.xml has {len(items)} items, expected 1'
+item = items[0]
+enclosure = item.find('enclosure')
+assert enclosure.get('url') == f'https://github.com/{repo}/releases/download/{tag}/MacSpaces.dmg', enclosure.get('url')
+assert (item.findtext(f'{spk}version') or enclosure.get(f'{spk}version')) == build, 'appcast build'
+assert (item.findtext(f'{spk}shortVersionString') or enclosure.get(f'{spk}shortVersionString')) == version, 'appcast version'
+assert item.findtext(f'{spk}minimumSystemVersion') == '13.0', 'appcast minimum macOS'
+signature = enclosure.get(f'{spk}edSignature')
+assert signature, 'appcast.xml is not signed'
+print(signature)
+APPCAST
+"$sparkle_bin/sign_update" --verify Releases/MacSpaces.dmg "$(cat "$staging/edsignature")"
+"$sparkle_bin/sign_update" --verify "$staging/appcast/appcast.xml"
+
 if [[ "$(cat "$staging/mode")" == update ]]; then
-  gh release upload "$tag" Releases/MacSpaces.dmg --repo "$repo" --clobber
+  gh release upload "$tag" Releases/MacSpaces.dmg "$staging/appcast/appcast.xml" --repo "$repo" --clobber
   gh release edit "$tag" --repo "$repo" --title "MacSpaces $version" --notes-file "$staging/notes.md" --latest
 else
-  gh release create "$tag" Releases/MacSpaces.dmg --repo "$repo" --title "MacSpaces $version" \
+  gh release create "$tag" Releases/MacSpaces.dmg "$staging/appcast/appcast.xml" --repo "$repo" --title "MacSpaces $version" \
     --notes-file "$staging/notes.md" --verify-tag --latest
 fi
 expected_digest="sha256:$(shasum -a 256 Releases/MacSpaces.dmg | awk '{print $1}')"
 actual_digest=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets[] | select(.name == "MacSpaces.dmg") | .digest')
 [[ "$actual_digest" == "$expected_digest" ]] || { echo 'Published installer checksum differs.' >&2; exit 1; }
+gh api "repos/$repo/releases/tags/$tag" --jq '.assets[].name' | grep -qx appcast.xml || { echo 'appcast.xml is missing from the release.' >&2; exit 1; }
 echo "Published MacSpaces $version (build $build)."

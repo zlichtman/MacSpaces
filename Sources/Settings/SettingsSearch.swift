@@ -61,7 +61,7 @@ struct SettingsSearchEntry: Identifiable {
 enum SettingsSearch {
     static let entries: [SettingsSearchEntry] = [
         .init(destination: .welcome, card: "How to Use MacSpaces", keywords: "welcome guide walkthrough onboarding tutorial getting started help introduction first steps learn basics"),
-        .init(destination: .general, card: "Updates", keywords: "version software update download automatically check install count anonymous users usage ping"),
+        .init(destination: .general, card: "Updates", keywords: "version software update sparkle download automatically check install count anonymous users usage ping"),
         .init(destination: .general, card: "Startup", keywords: "enable nook launch at login startup autostart"),
         .init(destination: .general, card: "Displays", keywords: "display monitor screen built in external selection"),
         .init(destination: .general, card: "Opening", keywords: "open close hover delay click scroll gestures drag files open tray"),

@@ -211,3 +211,8 @@
 4.33	new	statusIcon.size	The Status icon size; unset is Medium (18 pt). Read only while the icon is on.
 4.33	new	statusIcon.opensOnHover	The Status icon menu opening on hover; unset is off (a click opens it).
 4.33	new	notes.todoFile	The Markdown file linked to To-Dos, chosen in its menu; unset is none, so nothing is read or written.
+4.35	removed	updates.lastCheck	The old updater's last check time; Sparkle keeps its own schedule (hourly), so nothing a user chose is lost.
+4.35	removed	updates.incompatibleBuild	The old updater's note of a build this Mac can't run; Sparkle skips such builds itself from the appcast's minimum macOS. Never a user choice.
+4.35	new	updates.sparkleMigrated	Internal one-time flag: set once the old updater's two switches have been copied into Sparkle; never a user choice.
+4.35	default	updates.automaticallyCheck	Read once by UpdateService.migrateOldChoices: a stored false turns off Sparkle's automatic checks; unset was on (the old registered default), which is what Info.plist gives Sparkle (SUEnableAutomaticChecks), so everyone keeps what they had.
+4.35	default	updates.automaticallyInstall	Read once by UpdateService.migrateOldChoices: a stored false turns off Sparkle's automatic downloads; unset was on (the old registered default), which is what Info.plist gives Sparkle (SUAutomaticallyUpdate), and a downloaded update still installs at once, so everyone keeps what they had.

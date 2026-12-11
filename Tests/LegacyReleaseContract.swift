@@ -1,8 +1,11 @@
 import Foundation
 
-/// Releases carry a public version in their tag (v1.0.0) and an internal build
-/// marker in their notes. The build decides whether an update is newer, so a
-/// replacement installer for the same version still reaches existing installs.
+/// How copies from before Sparkle (4.35 and earlier, back to 1.14) choose and trust an update,
+/// kept so every release stays reachable by them: they read GitHub's releases/latest (2.36 and
+/// 2.37 the release list), take the version from the tag (v1.0.0) and the build from the one
+/// `<!-- macspaces-build:N -->` marker in the notes, download MacSpaces.dmg from GitHub's release
+/// hosts and check the app's signing team. The app no longer contains this code; the release
+/// steps (`Scripts/publish-release.sh`) must keep producing what it expects.
 enum ReleaseRevision {
     /// Downloads come only over https from GitHub's release hosts.
     static let allowedDownloadHosts: Set<String> = [
@@ -55,43 +58,6 @@ enum ReleaseRevision {
 
     static func isNewer(_ candidate: Int, than installed: Int) -> Bool {
         candidate > 0 && candidate > installed
-    }
-
-    /// The launch argument the swap script passes when it reopens the copy in place after an
-    /// install that failed: the build that didn't install. It arrives in the launch's argument
-    /// domain and is never stored.
-    static let failedBuildArgument = "updates.failedBuild"
-
-    /// The script that swaps the staged update in once MacSpaces (`pid`) has quit, then reopens
-    /// it. MacSpaces is gone by then, so every way this can fail ends by reopening the copy in
-    /// place, told which build didn't install (`failedBuildArgument`); it used to exit and leave
-    /// MacSpaces closed. `opener` is /usr/bin/open; the checks pass a stand-in.
-    static func swapScript(pid: Int32, destination: String, staged: String, stagingRoot: String, build: Int,
-                           opener: String = "/usr/bin/open") -> String {
-        """
-        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-        destination=\(shellQuote(destination))
-        staged=\(shellQuote(staged))
-        staging_root=\(shellQuote(stagingRoot))
-        opener=\(shellQuote(opener))
-        incoming="${destination}.incoming"
-        backup="${destination}.previous"
-        fail() {
-          /bin/rm -rf "$incoming" "$staging_root"
-          "$opener" "$destination" --args -\(failedBuildArgument) \(build)
-          exit 1
-        }
-        /bin/rm -rf "$incoming" "$backup"
-        /usr/bin/ditto "$staged" "$incoming" || fail
-        /bin/mv "$destination" "$backup" || fail
-        /bin/mv "$incoming" "$destination" || { /bin/mv "$backup" "$destination"; fail; }
-        /bin/rm -rf "$backup" "$staging_root"
-        "$opener" "$destination"
-        """
-    }
-
-    static func shellQuote(_ value: String) -> String {
-        "'\(value.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
     /// The major version of a public version ("2.35" is 2).

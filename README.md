@@ -148,7 +148,8 @@ brew install --cask zlichtman/tap/macspaces
 - Voices speak on your Mac; their models download from Hugging Face
 - Weather and places use Open-Meteo, ipapi.co and Apple's geocoder
 - Music uses LRCLIB, lyrics.ovh, Spotify, iTunes, Deezer and YouTube
-- Currency uses frankfurter.app; updates and contributions use GitHub
+- Currency uses frankfurter.app; contributions use GitHub
+- Updates come from GitHub releases through Sparkle, signed and checked
 - An anonymous count (a random ID and the version) goes to zlichtman.com from every copy
 - Homebrew's tab runs `brew update` when you open it, at most hourly
 - Spotify and Claude connect only with your own app, login or key
@@ -165,4 +166,5 @@ brew install --cask zlichtman/tap/macspaces
 - [MIT License](LICENSE)
 - Calendar design from Aaron Lichtman's DayDrop
 - Terminal by [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)
+- Updates by [Sparkle](https://sparkle-project.org)
 - Voices from Siren: Qwen3-TTS via [mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift) and Vocello, CosyVoice 3 via [speech-swift](https://github.com/soniqo/speech-swift), SAM-Audio for music removal, on [MLX](https://github.com/ml-explore/mlx-swift)

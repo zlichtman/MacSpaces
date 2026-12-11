@@ -48,94 +48,48 @@ struct UpdateRevisionChecks {
         precondition(ReleaseRevision.signingTeam(fromCodesignOutput: "Signature=adhoc\nTeamIdentifier=not set") == nil, "ad-hoc builds have no team")
         precondition(ReleaseRevision.signingTeam(fromCodesignOutput: "TeamIdentifier=\n") == nil)
         precondition(ReleaseRevision.signingTeam(fromCodesignOutput: "code object is not signed at all") == nil)
-        swap()
-        print("Update checks passed: versions, replacement, current, older and malformed releases, pre-release channel, trusted download hosts, signing teams and the swap script")
+        releaseSteps()
+        print("Update checks passed: what pre-Sparkle copies accept (versions, replacement, current, older and malformed releases, pre-release channel, trusted download hosts, signing teams), the release steps that feed them and Sparkle, and Sparkle's settings")
     }
 
-    /// Runs the swap script the app ships, for real, in a temporary folder: only the paths and
-    /// the opener (a stand-in for /usr/bin/open that records how it was called) differ. The
-    /// folder's name has a space and an apostrophe, so the quoting is exercised. MacSpaces has
-    /// quit by the time this script runs, so each failure must end with the old copy reopened.
-    static func swap() {
-        let files = FileManager.default
-        let base = files.temporaryDirectory.appendingPathComponent("MacSpaces swap check's \(UUID().uuidString)", isDirectory: true)
-        try! files.createDirectory(at: base, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: base) }
-        let opener = base.appendingPathComponent("opener.sh")
-        let opened = base.appendingPathComponent("opened")
-        try! "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/opened\"\n".write(to: opener, atomically: true, encoding: .utf8)
-        try! files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
-        // A process that has already exited, as MacSpaces has when the script gets past its wait.
-        let gone = Process()
-        gone.executableURL = URL(fileURLWithPath: "/usr/bin/true")
-        try! gone.run()
-        gone.waitUntilExit()
+    /// Copies from before Sparkle reach the Sparkle version only through a release they accept, and
+    /// Sparkle copies read the appcast beside it: the release steps must produce both.
+    static func releaseSteps() {
+        func read(_ path: String) -> String { try! String(contentsOfFile: path, encoding: .utf8) }
+        let plist = try! PropertyListSerialization.propertyList(from: Data(contentsOf: URL(fileURLWithPath: "Sources/Resources/Info.plist")),
+                                                               format: nil) as! [String: Any]
+        let version = plist["CFBundleShortVersionString"] as! String, build = Int(plist["CFBundleVersion"] as! String)!
 
-        struct Case { let folder, app, root, staged: URL }
-        func stage(_ name: String, installed: Bool = true, staged hasStaged: Bool = true) -> Case {
-            let folder = base.appendingPathComponent("\(name)/Applications", isDirectory: true)
-            let root = base.appendingPathComponent("\(name)/Staging", isDirectory: true)
-            let made = Case(folder: folder, app: folder.appendingPathComponent("MacSpaces.app", isDirectory: true), root: root,
-                            staged: root.appendingPathComponent("MacSpaces.app", isDirectory: true))
-            for (bundle, version) in (installed ? [(made.app, "old")] : []) + (hasStaged ? [(made.staged, "new")] : []) {
-                try! files.createDirectory(at: bundle, withIntermediateDirectories: true)
-                try! version.write(to: bundle.appendingPathComponent("version"), atomically: true, encoding: .utf8)
-            }
-            for made in [folder, root] { try! files.createDirectory(at: made, withIntermediateDirectories: true) }
-            try? files.removeItem(at: opened)
-            return made
+        // The notes publish-release.sh writes: RELEASE_NOTES.md, a blank line, one build marker.
+        let publish = read("Scripts/publish-release.sh")
+        precondition(publish.contains("(root/'notes.md').write_text(f'{notes}\\n\\n<!-- macspaces-build:{build} -->\\n')"),
+                     "publish-release.sh writes the notes with one build marker")
+        let notes = read("RELEASE_NOTES.md").trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = "\(notes)\n\n<!-- macspaces-build:\(build) -->\n"
+        precondition(ReleaseRevision.build(in: body) == build, "Old copies read this release's build from its notes")
+        precondition(ReleaseRevision.version(fromTag: "v\(version)") == version, "Old copies read the version from the tag")
+        precondition(ReleaseRevision.newest(in: [.init(tag: "v\(version)", body: body, draft: false, prerelease: false)],
+                                            major: ReleaseRevision.major(of: version)!)?.build == build)
+        // The installer old copies download and the appcast Sparkle reads, both on the Latest release.
+        for needed in ["gh release create \"$tag\" Releases/MacSpaces.dmg \"$staging/appcast/appcast.xml\"",
+                       "gh release upload \"$tag\" Releases/MacSpaces.dmg \"$staging/appcast/appcast.xml\"",
+                       "--latest", "generate_appcast", "sign_update", "--download-url-prefix"] {
+            precondition(publish.contains(needed), "publish-release.sh: \(needed)")
         }
-        /// The script's exit status, with a time limit so a mistake can't hang a check run.
-        func run(_ made: Case) -> Int32 {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = ["-c", ReleaseRevision.swapScript(pid: gone.processIdentifier, destination: made.app.path, staged: made.staged.path,
-                                                                  stagingRoot: made.root.path, build: 7, opener: opener.path)]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            let done = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in done.signal() }
-            try! process.run()
-            if done.wait(timeout: .now() + 20) == .timedOut {
-                process.terminate()
-                preconditionFailure("The swap script didn't finish")
-            }
-            return process.terminationStatus
+        // Sparkle's nested code is signed with the app's team before the app seals it.
+        let package = read("Scripts/package-release.sh")
+        for needed in ["SPARKLE_STAGED=\"$APP_STAGED/Contents/Frameworks/Sparkle.framework\"", "$SPARKLE_STAGED/Versions/B/XPCServices/Installer.xpc",
+                       "$SPARKLE_STAGED/Versions/B/XPCServices/Downloader.xpc", "$SPARKLE_STAGED/Versions/B/Autoupdate",
+                       "$SPARKLE_STAGED/Versions/B/Updater.app", "sign_sparkle \"$SIGNING_IDENTITY\" --timestamp\n"] {
+            precondition(package.contains(needed), "package-release.sh signs \(needed)")
         }
-        func version(_ made: Case) -> String? { try? String(contentsOf: made.app.appendingPathComponent("version"), encoding: .utf8) }
-        func calls() -> [String] { ((try? String(contentsOf: opened, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
-        func leftovers(_ made: Case) -> [String] {
-            ((try? files.contentsOfDirectory(atPath: made.folder.path)) ?? []).filter { $0 != "MacSpaces.app" }
-        }
-        let reopenedOld = { (made: Case) in [made.app.path, "--args", "-updates.failedBuild", "7"] }
 
-        // It works: the new copy is in place, nothing is left beside it, and it opens with no note.
-        let fine = stage("fine")
-        precondition(run(fine) == 0 && version(fine) == "new", "the staged copy replaces the installed one")
-        precondition(leftovers(fine).isEmpty && !files.fileExists(atPath: fine.root.path), "no backup, incoming copy or staging folder is left")
-        precondition(calls() == [fine.app.path], "a good install opens the new copy with no failure note")
-
-        // The staged copy is missing, so the copy fails before anything moved.
-        let missing = stage("missing", staged: false)
-        precondition(run(missing) == 1 && version(missing) == "old", "a failed copy leaves the installed app alone")
-        precondition(leftovers(missing).isEmpty && !files.fileExists(atPath: missing.root.path))
-        precondition(calls() == reopenedOld(missing), "after a failed copy the installed app reopens, told which build failed")
-
-        // The installed app is gone, so the copy lands beside it and the first move fails: the one
-        // failure that has an incoming copy to clear away.
-        let moved = stage("moved", installed: false)
-        precondition(run(moved) == 1 && version(moved) == nil)
-        precondition(leftovers(moved).isEmpty && !files.fileExists(atPath: moved.root.path), "a failed move clears the incoming copy and the staging folder")
-        precondition(calls() == reopenedOld(moved), "a failed move still ends with the opener, told which build failed")
-
-        // An account without admin rights: the folder can't be written to. (Root still could.)
-        if getuid() != 0 {
-            let locked = stage("locked")
-            try! files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.folder.path)
-            defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.folder.path) }
-            precondition(run(locked) == 1 && version(locked) == "old", "a folder that can't be written to leaves the installed app alone")
-            precondition(leftovers(locked).isEmpty && !files.fileExists(atPath: locked.root.path))
-            precondition(calls() == reopenedOld(locked), "the installed app reopens when its folder can't be written to")
-        }
+        // Sparkle: the feed on the Latest release, the release key, hourly automatic checks and downloads.
+        precondition(plist["SUFeedURL"] as? String == "https://github.com/zlichtman/MacSpaces/releases/latest/download/appcast.xml")
+        precondition(plist["SUPublicEDKey"] as? String == "pZBzE9oqTKqoJLqNZBuuZRJXjyN1yDy4tNKSiNeiwTg=")
+        precondition(plist["SUEnableAutomaticChecks"] as? Bool == true && plist["SUAutomaticallyUpdate"] as? Bool == true)
+        precondition(plist["SUScheduledCheckInterval"] as? Int == 3600)
+        precondition(plist["LSMinimumSystemVersion"] as? String == "13.0", "1.14's updater can't check the minimum macOS")
+        precondition(read("project.yml").contains("url: https://github.com/sparkle-project/Sparkle.git\n    exactVersion: 2.10.1"))
     }
 }

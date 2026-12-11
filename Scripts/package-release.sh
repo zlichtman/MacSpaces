@@ -97,6 +97,22 @@ if [[ ! -x "$VOICE_HELPER_STAGED/Contents/MacOS/MacSpacesVoiceHelper" ]]; then
   exit 1
 fi
 
+# Sparkle (updates): its framework's nested code is signed inside out, with the app's identity and
+# the hardened runtime, before the app seals it (Sparkle's documented order).
+SPARKLE_STAGED="$APP_STAGED/Contents/Frameworks/Sparkle.framework"
+if [[ ! -d "$SPARKLE_STAGED/Versions/B/XPCServices/Installer.xpc" ]]; then
+  echo "Sparkle.framework is missing from the app." >&2
+  exit 1
+fi
+sign_sparkle() {
+  local identity="$1" timestamp="$2"
+  codesign --force --options runtime --sign "$identity" "$timestamp" "$SPARKLE_STAGED/Versions/B/XPCServices/Installer.xpc"
+  codesign --force --options runtime --sign "$identity" "$timestamp" --preserve-metadata=entitlements "$SPARKLE_STAGED/Versions/B/XPCServices/Downloader.xpc"
+  codesign --force --options runtime --sign "$identity" "$timestamp" "$SPARKLE_STAGED/Versions/B/Autoupdate"
+  codesign --force --options runtime --sign "$identity" "$timestamp" "$SPARKLE_STAGED/Versions/B/Updater.app"
+  codesign --force --options runtime --sign "$identity" "$timestamp" "$SPARKLE_STAGED"
+}
+
 SIGNING_IDENTITY="${MACSPACES_SIGNING_IDENTITY:-}"
 if [[ -z "$SIGNING_IDENTITY" ]]; then
   AVAILABLE_IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
@@ -136,11 +152,17 @@ if [[ -n "$SIGNING_IDENTITY" ]]; then
     VOICE_SIGNING_ARGS+=(--timestamp=none)
   fi
   codesign "${VOICE_SIGNING_ARGS[@]}" "$VOICE_HELPER_STAGED"
+  if [[ "$SIGNING_KIND" == "Developer ID Application" ]]; then
+    sign_sparkle "$SIGNING_IDENTITY" --timestamp
+  else
+    sign_sparkle "$SIGNING_IDENTITY" --timestamp=none
+  fi
   codesign "${SIGNING_ARGS[@]}" "$APP_STAGED"
   SIGNING_DESCRIPTION="$SIGNING_IDENTITY"
 else
   codesign --force --options runtime --identifier "$HELPER_IDENTIFIER" --sign - --timestamp=none "$HELPER_STAGED"
   codesign --force --options runtime --sign - --timestamp=none "$VOICE_HELPER_STAGED"
+  sign_sparkle - --timestamp=none
   codesign \
     --force \
     --options runtime \

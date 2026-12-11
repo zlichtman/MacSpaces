@@ -12,6 +12,10 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.20.0
+  # Updates: reads the appcast at SUFeedURL and checks each download against SUPublicEDKey.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle.git
+    exactVersion: 2.10.1
   # Voices from recordings (Siren's engine), used only by the MacSpacesVoiceHelper XPC service.
   SirenQwen:
     path: Packages/SirenQwen
@@ -47,6 +51,7 @@ targets:
             subpath: Contents/Library/LaunchDaemons
     dependencies:
       - package: SwiftTerm
+      - package: Sparkle
       # Embedded at Contents/MacOS/MacSpacesPowerHelper (the plist's BundleProgram).
       - target: MacSpacesPowerHelper
         copy:
@@ -63,6 +68,11 @@ targets:
         LSMinimumSystemVersion: "13.0"
         LSUIElement: true
         LSMultipleInstancesProhibited: true
+        SUFeedURL: https://github.com/zlichtman/MacSpaces/releases/latest/download/appcast.xml
+        SUPublicEDKey: pZBzE9oqTKqoJLqNZBuuZRJXjyN1yDy4tNKSiNeiwTg=
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
+        SUScheduledCheckInterval: 3600
         NSMicrophoneUsageDescription: MacSpaces uses the microphone only when you dictate, follow a script by voice, talk to the agent or record your voice in Studio. Audio stays on your Mac.
         NSSpeechRecognitionUsageDescription: MacSpaces recognises speech on this Mac for dictation and voice-following teleprompter; it never sends audio to a server.
         NSCameraUsageDescription: MacSpaces uses the camera only for the Mirror page, so you can check yourself before a call.

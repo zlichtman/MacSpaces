@@ -256,13 +256,11 @@ private struct AppearanceSettingsPane: View {
     }
 }
 
-/// Automatic update preferences and the manual check, shown in General.
+/// The version and the manual check, shown in General. Sparkle checks hourly and downloads and
+/// installs on its own; its own window offers the rest.
 struct SoftwareUpdateCard: View {
     @ObservedObject private var updater = UpdateService.shared
 
-    private var channel: String {
-        updater.followsPrereleases ? "Pre-release · gets every new build" : "Stable release"
-    }
     var body: some View {
         SettingsCard("Updates", systemImage: "arrow.triangle.2.circlepath") {
             HStack(spacing: 12) {
@@ -270,18 +268,14 @@ struct SoftwareUpdateCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("MacSpaces \(installedVersion)").font(.system(size: 14, weight: .semibold))
                         .help(installedBuild.map { "Build \($0)" } ?? "")
-                    Text(updater.status == .idle ? channel : updater.status.label)
+                    Text(updater.pendingVersion.map { "MacSpaces \($0) is ready to install" } ?? "Updates install automatically")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(updater.actionLabel) { updater.performPrimaryAction() }
-                    .buttonStyle(.settings(updater.hasPendingUpdate ? .primary : .secondary)).disabled(updater.isBusy)
+                Button(updater.hasPendingUpdate ? "Install" : "Check Now") { updater.checkForUpdates() }
+                    .buttonStyle(.settings(updater.hasPendingUpdate ? .primary : .secondary))
             }
             Divider()
-            Toggle("Check automatically", isOn: $updater.automaticallyCheckForUpdates)
-            if updater.automaticallyCheckForUpdates {
-                Toggle("Download updates when available", isOn: $updater.automaticallyInstallUpdates)
-            }
             SettingsCaption("MacSpaces counts this Mac anonymously: a random ID and the version.",
                             help: "Sent to zlichtman.com at launch and about hourly, so we know how many use MacSpaces. Nothing else: no name, no files, no usage.")
         }

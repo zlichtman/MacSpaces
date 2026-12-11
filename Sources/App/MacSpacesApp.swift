@@ -53,8 +53,8 @@ private struct MenuBarMenu: View {
 
     var body: some View {
         // A waiting update is the first item, one click to install (owner, 4.03).
-        if case let .available(version) = updater.status {
-            Button("Update to MacSpaces \(version)") { updater.performPrimaryAction() }
+        if let version = updater.pendingVersion {
+            Button("Update to MacSpaces \(version)") { updater.checkForUpdates() }
             Divider()
         }
         // Opened from here the Nook stays pinned, so this item also closes it.
@@ -84,10 +84,8 @@ private struct MenuBarMenu: View {
 
         Divider()
 
-        Button("Check for Updates") {
-            SettingsWindowController.shared.show(.general)
-            UpdateService.shared.check()
-        }
+        // Sparkle's standard check, in its own window. No ellipsis in this menu (AGENTS.md).
+        Button("Check for Updates") { updater.checkForUpdates() }
 
         Divider()
 
@@ -169,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WispKeys.removeCodexKey()
         _ = TimerFocus.shared
         UpdateService.shared.start()
+        InstallCount.shared.start()
         BasketWindowController.shared.restoreOpenBaskets()
         ConverterWheel.shared.setEnabled(AppSettings.shared.fileConverterEnabled)
         ClipboardPopup.shared.registerShortcut()
