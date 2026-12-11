@@ -166,6 +166,17 @@ enum NotchChecks {
         precondition(fallback == NotchGeometry(width: 82, height: 24, cutout: .island, topInset: 3),
                      "A stand-in centred in the menu bar: \(fallback)")
         precondition(NotchGeometry.resolve(.init(screenWidth: 1512, safeTop: 0, menuBarHeight: 0, hasCameraIsland: true)).height == 20)
+
+        // What the MacBook Pro M5 Pro's built-in PROLED XDR display reports on macOS 27.2 at its
+        // default 1736 × 1133 (2×): a 40-pt inset, auxiliary areas 838.5 wide (a 59-pt band), a
+        // 45-pt menu bar and touch. The band is a capsule from the top edge; the panel hangs 6 pt
+        // below it and the band down to the panel passes clicks to the system's island.
+        let m5 = NotchGeometry.resolve(.init(screenWidth: 1736, safeTop: 40, auxiliaryLeft: 838.5, auxiliaryRight: 838.5,
+                                             menuBarHeight: 45, hasCameraIsland: true))
+        precondition(m5 == NotchGeometry(width: 59, height: 40, cutout: .island), "The M5 Pro's band: \(m5)")
+        precondition(m5.closedHeight(showingActivities: true) == 40 && m5.closedTopPadding(surfaceHeight: 40) == 0)
+        precondition(m5.cameraBottom == 40 && m5.expandedPanelTopPadding == 46)
+        precondition(m5.expandedShoulderClearance == CGSize(width: 0, height: 46))
     }
 
     /// The outline is a true capsule when closed and stays inside its rect when open.
