@@ -223,20 +223,34 @@ enum Calculator {
 actor CurrencyRates {
     static let shared = CurrencyRates()
     private var cache: [String: (rates: [String: Double], fetched: Date)] = [:]
+    /// frankfurter.app, then a mirror of the same ECB rates in the same format, asked only when the first fails.
+    private static let hosts = ["https://api.frankfurter.app", "https://allratestoday.com/api/compat/frankfurter"]
 
     func rate(from: String, to: String) async throws -> Double {
         if from == to { return 1 }
         if let cached = cache[from], Date().timeIntervalSince(cached.fetched) < 3600, let rate = cached.rates[to] { return rate }
-        var components = URLComponents(string: "https://api.frankfurter.app/latest")!
-        components.queryItems = [URLQueryItem(name: "from", value: from)]
-        var request = URLRequest(url: components.url!, timeoutInterval: 10)
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2"
-        request.setValue("MacSpaces \(version) (https://github.com/zlichtman/MacSpaces)", forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        struct Payload: Decodable { let rates: [String: Double] }
-        let rates = try JSONDecoder().decode(Payload.self, from: data).rates
+        let rates = try await fetch(from: from)
         cache[from] = (rates, Date())
         guard let rate = rates[to] else { throw URLError(.cannotParseResponse) }
         return rate
+    }
+
+    private func fetch(from: String) async throws -> [String: Double] {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2"
+        var lastError: Error = URLError(.cannotLoadFromNetwork)
+        for host in Self.hosts {
+            var components = URLComponents(string: "\(host)/latest")!
+            components.queryItems = [URLQueryItem(name: "from", value: from)]
+            var request = URLRequest(url: components.url!, timeoutInterval: 10)
+            request.setValue("MacSpaces \(version) (https://github.com/zlichtman/MacSpaces)", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, _) = try await URLSession.shared.data(for: request)
+                struct Payload: Decodable { let rates: [String: Double] }
+                return try JSONDecoder().decode(Payload.self, from: data).rates
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
     }
 }

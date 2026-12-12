@@ -148,7 +148,7 @@ brew install --cask zlichtman/tap/macspaces
 - Voices speak on your Mac; their models download from Hugging Face
 - Weather and places use Open-Meteo, ipapi.co and Apple's geocoder
 - Music uses LRCLIB, lyrics.ovh, Spotify, iTunes, Deezer and YouTube
-- Currency uses frankfurter.app; contributions use GitHub
+- Currency uses frankfurter.app, or allratestoday.com if it fails; contributions use GitHub
 - Updates come from GitHub releases through Sparkle, signed and checked
 - An anonymous count (a random ID and the version) goes to zlichtman.com from every copy
 - Homebrew's tab runs `brew update` when you open it, at most hourly
